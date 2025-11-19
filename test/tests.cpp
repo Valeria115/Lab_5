@@ -1,0 +1,224 @@
+#include <gtest/gtest.h>
+#include <memory_resource>
+#include "../include/BlockMemory.hpp"
+#include "../include/Stack.hpp"
+#include "../include/StackIterator.hpp"
+
+// Cложный тип для тестов
+struct Person {
+    std::string name;
+    int age;
+
+    Person(const std::string& n, int a) : name(n), age(a) {}
+};
+
+// ----------------------------
+// BlockMemory tests
+// ----------------------------
+
+TEST(BlockMemoryTest, AllocateAndReuse) {
+    BlockMemory mem(1024, 32);
+
+    void* p1 = mem.allocate(32);
+    mem.deallocate(p1, 32);
+
+    // после deallocate блок должен уйти в free_list
+    void* p2 = mem.allocate(32);
+
+    // если память переиспользуется — указатель должен совпасть
+    EXPECT_EQ(p1, p2);
+}
+
+TEST(BlockMemoryTest, MultipleAllocations) {
+    BlockMemory mem(256, 32);
+
+    void* a = mem.allocate(32);
+    void* b = mem.allocate(32);
+
+    EXPECT_NE(a, b);
+}
+
+// ----------------------------
+// Stack<int> tests
+// ----------------------------
+
+TEST(StackIntTest, PushPopTop) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    st.push(10);
+    st.push(20);
+    st.push(30);
+
+    EXPECT_EQ(st.top(), 30);
+    st.pop();
+    EXPECT_EQ(st.top(), 20);
+}
+
+TEST(StackIntTest, LIFOOrder) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    for (int i = 1; i <= 5; ++i)
+        st.push(i);
+
+    for (int i = 5; i >= 1; --i) {
+        EXPECT_EQ(st.top(), i);
+        st.pop();
+    }
+}
+
+TEST(StackIntTest, EmptyAndSize) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    EXPECT_TRUE(st.empty());
+    EXPECT_EQ(st.size(), 0);
+
+    st.push(7);
+
+    EXPECT_FALSE(st.empty());
+    EXPECT_EQ(st.size(), 1);
+}
+
+TEST(StackIntTest, PopFromEmptyThrows) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    EXPECT_THROW(st.pop(), std::underflow_error);
+}
+
+TEST(StackIntTest, TopFromEmptyThrows) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    EXPECT_THROW(st.top(), std::underflow_error);
+}
+
+// ----------------------------
+// Stack<Person> tests
+// ----------------------------
+
+TEST(StackStructTest, PushAndTopComplexType) {
+    BlockMemory mem(2048, 32);
+    Stack<Person> st(&mem);
+
+    st.push(Person("Alice", 20));
+    st.push(Person("Bob", 33));
+
+    EXPECT_EQ(st.top().name, "Bob");
+    EXPECT_EQ(st.top().age, 33);
+}
+
+TEST(StackStructTest, PopWorksCorrectly) {
+    BlockMemory mem(2048, 32);
+    Stack<Person> st(&mem);
+
+    st.push(Person("Alice", 20));
+    st.push(Person("Bob", 33));
+    st.pop();
+
+    EXPECT_EQ(st.top().name, "Alice");
+}
+
+// ----------------------------
+// Iterator tests
+// ----------------------------
+
+TEST(StackIteratorTest, IteratesThroughValues) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    st.push(1);
+    st.push(2);
+    st.push(3);
+
+    int sum = 0;
+    for (auto it = st.begin(); it != st.end(); ++it)
+        sum += *it;
+
+    EXPECT_EQ(sum, 1 + 2 + 3);
+}
+
+TEST(StackIteratorTest, PrefixIncrement) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    st.push(10);
+    st.push(20);
+
+    auto it = st.begin();
+    EXPECT_EQ(*it, 20);
+
+    ++it;
+    EXPECT_EQ(*it, 10);
+}
+
+TEST(StackIteratorTest, PostfixIncrement) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    st.push(10);
+    st.push(20);
+
+    auto it = st.begin();
+    auto old = it++;
+
+    EXPECT_EQ(*old, 20);
+    EXPECT_EQ(*it, 10);
+}
+
+TEST(StackIteratorTest, IteratorComparison) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    st.push(5);
+
+    auto it1 = st.begin();
+    auto it2 = st.begin();
+
+    EXPECT_TRUE(it1 == it2);
+
+    ++it2;
+    EXPECT_TRUE(it1 != it2);
+}
+
+TEST(StackIteratorTest, ConstIteratorWorks) {
+    BlockMemory mem(2048, 32);
+    Stack<int> st(&mem);
+
+    st.push(1);
+    st.push(2);
+
+    const Stack<int>& cst = st;
+
+    int sum = 0;
+    for (auto it = cst.begin(); it != cst.end(); ++it)
+        sum += *it;
+
+    EXPECT_EQ(sum, 3);
+}
+
+// ----------------------------
+// Memory reuse with Stack tests
+// ----------------------------
+
+TEST(StackMemoryReuseTest, ReusesNodes) {
+    BlockMemory mem(4096, 32);
+    Stack<int> st(&mem);
+
+    st.push(1);
+    st.push(2);
+
+    // pop освобождает память → узлы должны вернуться в free-list
+    st.pop();
+    st.pop();
+
+    EXPECT_TRUE(st.empty());
+
+    // теперь память должна быть взята из free_blocks
+    st.push(42);
+
+    EXPECT_EQ(st.top(), 42);
+}
+
