@@ -12,6 +12,8 @@ public:
     struct Node {
         T value;
         Node* next;
+
+        Node(const T& v, Node* n): value(v), next(n) {}
     };
 
 private:
@@ -28,15 +30,15 @@ public:
     Stack& operator=(const Stack&) = delete;
     
     Stack(std::pmr::memory_resource* res) noexcept
-       : top_(nullptr), size_(0), alloc_(res) {}
+       : top_(nullptr), size_(0), alloc_(res) {} 
 
-
+       
     void push(const T& value) {
         Node* new_node = alloc_.allocate(1);
 
-        // создаем объект Node в выделенной памяти
+        // вызываем construct c элементами констрктора Node 
         std::allocator_traits<decltype(alloc_)>::construct(
-            alloc_, new_node, Node{value, top_}
+            alloc_, new_node, value, top_
         );
 
         top_ = new_node;
@@ -81,6 +83,8 @@ public:
     std::size_t size() const {
         return size_;
     }
+
+    Node* topNode() const { return top_;}
 
     using Iterator = StackIterator<T>;
     Iterator begin() { return Iterator(top_); }

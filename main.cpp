@@ -15,11 +15,11 @@ struct Person {
 };
 
 int main() {
-    BlockMemory mem(5 * 1024, 128);
-    std::pmr::polymorphic_allocator<int> intAlloc(&mem);
+    BlockMemory memInt(5 * 1024, 128);
+    std::pmr::polymorphic_allocator<int> intAlloc(&memInt);
 
-    std::cout << " Stack<int>: \n";
-    Stack<int> intStack(&mem);
+    std::cout << "      Stack<int>: \n";
+    Stack<int> intStack(&memInt);
 
     intStack.push(1);
     intStack.push(2);
@@ -30,22 +30,22 @@ int main() {
         std::cout << "value = " << *it << "\n";
     }
 
-    std::cout << "Top element = " << intStack.top() << "\n";
+    std::cout << "\nTop element = " << intStack.top() << "\n";
 
     std::cout << "Poping top \n";
     intStack.pop();
 
-    std::cout << "New top = " << intStack.top() << "\n";
+    std::cout << "New top = " << intStack.top() << "\n\n\n";
+    
 
 
+    std::cout << "      Stack<Person>: \n";
+    BlockMemory memPers(5 * 1024, 128);
+    Stack<Person> pepStack(&memPers);
 
-    std::cout << " Stack<Person>: \n";
-    // std::pmr::monotonic_buffer_resource mem_res(5 * 1024);
-    Stack<Person> pepStack(&mem);
-
-    pepStack.push(Person("Dima", 29, &mem));
-    pepStack.push(Person("Andrei", 24, &mem));
-    pepStack.push(Person("Ars", 42, &mem));
+    pepStack.push(Person("Dima", 29, &memPers));
+    pepStack.push(Person("Andrei", 24, &memPers));
+    pepStack.push(Person("Ars", 42, &memPers));
 
     std::cout << "Iterating through Person stack:\n";
     for (auto it = pepStack.begin(); it != pepStack.end(); ++it) {
@@ -59,12 +59,6 @@ int main() {
     pepStack.pop();
 
     std::cout << "New top: " << pepStack.top().name << ", age = " << pepStack.top().age << "\n";
-
-    std::cout << " Memory reuse: \n";
-    std::cout << "Pushing new int after previous pops \n";
-    intStack.push(19);
-
-    std::cout << "Top: " << intStack.top() << "\n";
-    
+   
     return 0;
 }

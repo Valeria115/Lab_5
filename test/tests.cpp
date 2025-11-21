@@ -1,10 +1,13 @@
 #include <gtest/gtest.h>
 #include <memory_resource>
+
 #include "../include/BlockMemory.hpp"
 #include "../include/Stack.hpp"
 #include "../include/StackIterator.hpp"
 
-// Cложный тип для тестов
+// ----------------------------
+// Обычный Person
+// ----------------------------
 struct Person {
     std::string name;
     int age;
@@ -13,8 +16,19 @@ struct Person {
 };
 
 // ----------------------------
-// BlockMemory tests
+// PMR-aware Person
 // ----------------------------
+struct PersonPMR {
+    std::pmr::string name;
+    int age;
+
+    PersonPMR(const std::string& n, int a, std::pmr::memory_resource* r)
+        : name(n, r), age(a) {}
+};
+
+// ============================================================================
+//                               BlockMemory tests
+// ============================================================================
 
 TEST(BlockMemoryTest, AllocateAndReuse) {
     BlockMemory mem(1024, 32);
@@ -22,11 +36,8 @@ TEST(BlockMemoryTest, AllocateAndReuse) {
     void* p1 = mem.allocate(32);
     mem.deallocate(p1, 32);
 
-    // после deallocate блок должен уйти в free_list
     void* p2 = mem.allocate(32);
-
-    // если память переиспользуется — указатель должен совпасть
-    EXPECT_EQ(p1, p2);
+    EXPECT_EQ(p1, p2);  // должен переиспользовать
 }
 
 TEST(BlockMemoryTest, MultipleAllocations) {
@@ -38,9 +49,9 @@ TEST(BlockMemoryTest, MultipleAllocations) {
     EXPECT_NE(a, b);
 }
 
-// ----------------------------
-// Stack<int> tests
-// ----------------------------
+// ============================================================================
+//                               Stack<int> tests
+// ============================================================================
 
 TEST(StackIntTest, PushPopTop) {
     BlockMemory mem(2048, 32);
@@ -95,9 +106,9 @@ TEST(StackIntTest, TopFromEmptyThrows) {
     EXPECT_THROW(st.top(), std::underflow_error);
 }
 
-// ----------------------------
-// Stack<Person> tests
-// ----------------------------
+// ============================================================================
+//                           Stack<Person> tests
+// ============================================================================
 
 TEST(StackStructTest, PushAndTopComplexType) {
     BlockMemory mem(2048, 32);
@@ -121,9 +132,9 @@ TEST(StackStructTest, PopWorksCorrectly) {
     EXPECT_EQ(st.top().name, "Alice");
 }
 
-// ----------------------------
-// Iterator tests
-// ----------------------------
+// ============================================================================
+//                               Iterator tests
+// ============================================================================
 
 TEST(StackIteratorTest, IteratesThroughValues) {
     BlockMemory mem(2048, 32);
@@ -199,9 +210,9 @@ TEST(StackIteratorTest, ConstIteratorWorks) {
     EXPECT_EQ(sum, 3);
 }
 
-// ----------------------------
-// Memory reuse with Stack tests
-// ----------------------------
+// ============================================================================
+//                      Memory reuse with Stack tests
+// ============================================================================
 
 TEST(StackMemoryReuseTest, ReusesNodes) {
     BlockMemory mem(4096, 32);
@@ -210,15 +221,88 @@ TEST(StackMemoryReuseTest, ReusesNodes) {
     st.push(1);
     st.push(2);
 
-    // pop освобождает память → узлы должны вернуться в free-list
     st.pop();
     st.pop();
 
     EXPECT_TRUE(st.empty());
 
-    // теперь память должна быть взята из free_blocks
     st.push(42);
-
     EXPECT_EQ(st.top(), 42);
 }
 
+// ============================================================================
+//                   PMR-aware Person (std::pmr::string) tests
+// ============================================================================
+
+TEST(StackPMRTest, PushTopPmrString) {
+    BlockMemory mem(4096, 64);
+    Stack<PersonPMR> st(&mem);
+
+    st.push(PersonPMR("Alpha", 10, &mem));
+    st.push(PersonPMR("Beta", 20, &mem));
+    st.push(PersonPMR("Gamma", 30, &mem));
+
+    EXPECT_EQ(st.top().name, "Gamma");
+    EXPECT_EQ(st.top().age, 30);
+}
+
+TEST(StackPMRTest, IteratorWorksWithPMRString) {
+    BlockMemory mem(4096, 64);
+    Stack<PersonPMR> st(&mem);
+
+    st.push(PersonPMR("A", 1, &mem));
+    st.push(PersonPMR("B", 2, &mem));
+    st.push(PersonPMR("C", 3, &mem));
+
+    std::string collected;
+    for (auto& p : st)
+        collected += p.name;
+
+    EXPECT_EQ(collected, "CBA");
+}
+
+TEST(StackPMRTest, PopDoesNotCorruptPMRString) {
+    BlockMemory mem(4096, 64);
+    Stack<PersonPMR> st(&mem);
+
+    st.push(PersonPMR("First", 1, &mem));
+    st.push(PersonPMR("Second", 2, &mem));
+    st.pop();
+
+    EXPECT_EQ(st.top().name, "First");
+    EXPECT_EQ(st.top().age, 1);
+}
+
+TEST(StackPMRTest, MemoryIsReusedForPMRStringNodes) {
+    BlockMemory mem(4096, 64);
+    Stack<PersonPMR> st(&mem);
+
+    st.push(PersonPMR("X", 1, &mem));
+    st.push(PersonPMR("Y", 2, &mem));
+
+    st.pop();
+    st.pop();
+
+    EXPECT_TRUE(st.empty());
+
+    st.push(PersonPMR("Reused", 99, &mem));
+
+    EXPECT_EQ(st.top().name, "Reused");
+    EXPECT_EQ(st.top().age, 99);
+}
+
+TEST(StackPMRTest, ManyAllocationsPMRString) {
+    BlockMemory mem(16 * 1024, 64);
+    Stack<PersonPMR> st(&mem);
+
+    for (int i = 0; i < 100; ++i)
+        st.push(PersonPMR("Name_" + std::to_string(i), i, &mem));
+
+    int count = 0;
+    for (auto& p : st) {
+        (void)p; // избежать предупреждения о неиспользуемой переменной
+        count++;
+    }
+
+    EXPECT_EQ(count, 100);
+}

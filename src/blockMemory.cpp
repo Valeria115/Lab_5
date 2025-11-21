@@ -15,6 +15,7 @@ BlockMemory::~BlockMemory() {
 }
 
 void* BlockMemory::do_allocate(std::size_t bytes, std::size_t alignment) {
+    
     if (!free_blocks.empty()) {
         void* ptr = free_blocks.front();
         free_blocks.pop_front();
@@ -22,7 +23,6 @@ void* BlockMemory::do_allocate(std::size_t bytes, std::size_t alignment) {
     }
 
     std::size_t offset = ((used_size + alignment - 1) / alignment) * alignment;
-
 
     if (offset + bytes > total_size) {
         throw std::bad_alloc();
